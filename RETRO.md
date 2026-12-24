@@ -1,0 +1,20 @@
+# Retrospective
+
+## 1. The hardest bug you hit, and how you found it
+The trickiest correctness issue was preventing subtle **double-counting between prompt caching and batch pricing** on workloads that set both `cachedPrefixPct > 0` and `batchablePct > 0` (for example, a nightly job running over 100k tickets with a large shared system prompt). Early math multiplied the prompt cache discount across 100% of input tokens and *then* cut the entire post-cache cost in half for batching — making savings look unrealistically high because many providers do not allow stacking full cache discounts on top of batch rates in the same way. Writing the strict invariant test in `tests/costEngine.test.ts` caught the gap immediately. Restricting cache savings strictly to the non-batch share (`1 - batchShare`) and checking `costBefore === prev.costAfter` across every lever step restored mathematical integrity and made the waterfall audit explainable in one glance.
+
+## 2. A decision you reversed during the week
+Initially, I considered using a single serverless function returning client-side calculated reports via a base64-encoded query parameter so the shareable URL required zero backend storage. I reversed that decision after thinking through the lead-generation and trust requirements: base64 URLs let anyone tamper with savings figures to spoof viral screenshots, produce ugly 800-character links that break in Slack, and cannot safely link lead-capture records (`email`, `companyName`, `spendBand`) separately from public snapshots. Switching to server-recomputed reports stored by short ID (`/r/:id`) behind `server/store.ts` solved tampering, clean OG sharing, and PII isolation together.
+
+## 3. How your intake prompt evolved
+An early prompt asked Gemini for generic JSON without an explicit enum of valid `modelId` values or a heuristic for async jobs. When tested with `"We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets"`, the model returned `"GPT-4"` instead of `"gpt-4.1"` and left `batchablePct` at `0` on the nightly tagging job — wiping out half the real savings. Tightening `INTAKE_SYSTEM_INSTRUCTION` with the exact catalog allowlist, mapping guidance (`"GPT-4-class" -> "gpt-4.1"`), an explicit schema enum, and the nightly/async rule (`batchablePct` 80–100) fixed both issues, while `validateAndNormalizeIntakeOutput()` still guards against any unexpected drift.
+
+## 4. How you used AI coding tools
+I used AI coding assistance to accelerate boilerplate scaffolding, Tailwind responsive layout classes, Zod schema authoring, and drafting unit-test structure. I did **not** trust it blindly with pricing numbers, quality-tier benchmark placements, or double-counting math — every token price was cross-checked via web search against official provider pages (`PRICING_SOURCES.md`), and the cost engine invariant was locked down by automated tests. One concrete mistake I caught during implementation: ensuring generated server-side Gemini calls used the modern Interactions API (`ai.interactions.create` with `response_format` and `store: false`) rather than legacy SDK calls, and adding `data/` to `.gitignore` so local lead records never leak into git history.
+
+## 5. Self-rating (1–10)
+- **Discipline:** 7/10 — Strong Day 1 vertical slice and clean architecture; need to spread commits steadily across all 6 days and finish real user interviews early.
+- **Code quality:** 8/10 — Clean separation of shared deterministic math, strict Zod validation, and readable typed React components with zero dead controls.
+- **Design sense:** 8/10 — Cohesive slate-and-teal financial aesthetic, crisp tabular numerals, clear hierarchy, and honest conditional banners without visual clutter.
+- **Problem-solving:** 8/10 — Handled lever interaction, server-side recomputation, pre-reserved spend caps, and graceful fallback when AI is disabled cleanly.
+- **Product thinking:** 8/10 — Focused on cold-visitor trust (no login wall, inferred markers, honest under-$50 messaging) and real B2B growth loops (`/r/:id` OG card).

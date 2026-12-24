@@ -1,0 +1,6 @@
+{
+  "name": "TokenTrim by Meterline",
+  "description": "Free LLM API cost optimizer that finds cheaper models, prompt caching, batch pricing, and routing savings across six providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
